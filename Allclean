@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+#  blastAMRviewFactorOrg - remove build artefacts
+#
+#    ./Allclean               clean every module under src/ (objects, deps,
+#                             Make/linux*, lnInclude)
+#    ./Allclean --uninstall   also delete the files this package installed into
+#                             $FOAM_USER_LIBBIN / $FOAM_USER_APPBIN
+#
+#  Installed files removed by --uninstall (and nothing else):
+#    libradiationModels.so
+#    libamrDynamicMesh.so
+#    libamrIndicators.so
+#    libamrTopoChanger.so
+#    libcoupledThermophysicalTransportModels.so
+#    viewFactorsGen
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+PKG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="$PKG_DIR/src"
+
+MODULES=(
+    radiationModels
+    viewFactorsGen
+    blastAMR/dynamicMesh
+    blastAMR/errorEstimators
+    blastAMR/amrTopoChanger
+    coupledTT
+)
+
+clearOpenFOAMEnv()
+{
+    unset WM_PROJECT_DIR WM_PROJECT_VERSION WM_PROJECT WM_PROJECT_API   \
+          FOAM_SRC FOAM_LIBBIN FOAM_APPBIN FOAM_USER_LIBBIN             \
+          FOAM_USER_APPBIN FOAM_ETC FOAM_RUN FOAM_TUTORIALS FOAM_API    \
+          WM_COMPILER WM_COMPILER_TYPE WM_ARCH WM_ARCH_OPTION           \
+          WM_OPTIONS WM_LABEL_SIZE WM_LABEL_OPTION WM_PRECISION_OPTION  \
+          WM_COMPILE_OPTION WM_MPLIB WM_DIR WM_PROJECT_INST_DIR WM_PROJECT_USER_DIR 2>/dev/null || true
+}
+
+sourceOpenFOAM()
+{
+    local rc=""
+    for c in "${OF_BASHRC:-}" /opt/openfoam14/etc/bashrc \
+             "${WM_PROJECT_DIR:-/nonexistent}/etc/bashrc" \
+             "$HOME/OpenFOAM/OpenFOAM-14/etc/bashrc"
+    do
+        if [ -n "$c" ] && [ -f "$c" ]; then rc="$c"; break; fi
+    done
+    if [ -z "$rc" ]; then
+        echo "WARNING: OpenFOAM environment not found; cleaning without wclean" >&2
+        return 1
+    fi
+    clearOpenFOAMEnv
+    set +u
+    # shellcheck disable=SC1090
+    . "$rc" >/dev/null
+    set -u
+    echo "OpenFOAM.org ${WM_PROJECT_VERSION:-?} from $rc"
+}
+
+for m in "${MODULES[@]}"
+do
+    d="$SRC_DIR/$m"
+    [ -d "$d" ] || continue
+    printf '=== cleaning %s\n' "$m"
+    if command -v wclean >/dev/null 2>&1 || sourceOpenFOAM; then
+        ( cd "$d" && wclean >/dev/null 2>&1 || true )
+    fi
+    rm -rf -- "$d/lnInclude" "$d/Make/linux64"* "$d/a.out"
+    find "$d" -maxdepth 2 -name '*.o' -delete 2>/dev/null || true
+    find "$d" -maxdepth 2 -name '*.dep' -delete 2>/dev/null || true
+done
+
+if [ "${1:-}" = --uninstall ]
+then
+    sourceOpenFOAM || exit 1
+    echo "=== uninstalling from $FOAM_USER_LIBBIN and $FOAM_USER_APPBIN"
+    rm -v -f -- \
+        "${FOAM_USER_LIBBIN:?}/libradiationModels.so" \
+        "${FOAM_USER_LIBBIN:?}/libamrDynamicMesh.so" \
+        "${FOAM_USER_LIBBIN:?}/libamrIndicators.so" \
+        "${FOAM_USER_LIBBIN:?}/libamrTopoChanger.so" \
+        "${FOAM_USER_LIBBIN:?}/libcoupledThermophysicalTransportModels.so" \
+        "${FOAM_USER_APPBIN:?}/viewFactorsGen"
+fi
+
+echo "=== clean"

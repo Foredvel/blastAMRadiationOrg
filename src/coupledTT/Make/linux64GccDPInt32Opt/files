@@ -1,0 +1,7 @@
+SOURCE += externalTemperature/externalTemperatureFvPatchScalarField.C
+SOURCE += coupledTemperature/coupledTemperatureFvPatchScalarField.C
+SOURCE += lumpedMassTemperature/lumpedMassTemperatureFvPatchScalarField.C
+SOURCE += wallLayersHeatTransferCoefficient/wallLayersHeatTransferCoefficient_DimensionedFieldFunction.C
+SOURCE += externalWallLayersHeatTransferCoefficient/externalWallLayersHeatTransferCoefficient_DimensionedFieldFunction.C
+
+LIB = $(FOAM_USER_LIBBIN)/libcoupledThermophysicalTransportModels

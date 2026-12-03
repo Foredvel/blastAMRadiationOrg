@@ -1,0 +1,17 @@
+meshSizeObject/meshSizeObject.C
+
+errorEstimator/errorEstimator.C
+errorEstimator/errorEstimatorNew.C
+
+cellSize/cellSize.C
+fieldValue/fieldValue.C
+densityGradient/densityGradient.C
+delta/delta.C
+gradientRange/gradientRange.C
+progressVariable/progressVariable.C
+scaledDelta/scaledDelta.C
+Lohner/Lohner.C
+multicomponentError/multicomponent.C
+
+
+LIB = $(FOAM_USER_LIBBIN)/libamrIndicators

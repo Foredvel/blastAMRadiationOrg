@@ -1,0 +1,174 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+#  blastAMRviewFactorOrg - build AMR + surface-to-surface radiation + CHT
+#  libraries for OpenFOAM.org and install them into the standard user
+#  directories of the sourced OpenFOAM environment:
+#
+#      $FOAM_USER_LIBBIN   (usually ~/OpenFOAM/<user>-<ver>/platforms/.../lib)
+#      $FOAM_USER_APPBIN   (usually ~/OpenFOAM/<user>-<ver>/platforms/.../bin)
+#
+#  Nothing is kept inside this source tree: it holds only sources and the
+#  build scripts.
+#
+#  Components (built in this order)
+#    1. src/radiationModels        lib  libradiationModels.so
+#    2. src/viewFactorsGen         exe  viewFactorsGen
+#    3. src/blastAMR/dynamicMesh            lib  libamrDynamicMesh.so
+#    4. src/blastAMR/errorEstimators        lib  libamrIndicators.so
+#    5. src/blastAMR/amrTopoChanger         lib  libamrTopoChanger.so
+#    6. src/coupledTT              lib  libcoupledThermophysicalTransportModels.so
+#
+#  Usage
+#    ./Allrun                 install into the standard user directories
+#    JOBS=4 ./Allrun          build with 4 compiler jobs
+#    ./Allrun --print-dirs    show where it would install, then stop
+#
+#  Overrides (for a build into a scratch directory):
+#    FOAM_USER_LIBBIN=/tmp/lib FOAM_USER_APPBIN=/tmp/bin ./Allrun
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+PKG_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SRC_DIR="$PKG_DIR/src"
+JOBS="${JOBS:-8}"
+
+# --- OpenFOAM.org environment -------------------------------------------------
+# This package is built against OpenFOAM.org 14. A com-style environment
+# (v2506) in the calling shell must not leak in, so the OpenFOAM variables are
+# cleared and the org bashrc is sourced explicitly. Override the choice with
+#     OF_BASHRC=/path/to/OpenFOAM-14/etc/bashrc ./Allrun
+
+clearOpenFOAMEnv()
+{
+    unset WM_PROJECT_DIR WM_PROJECT_VERSION WM_PROJECT WM_PROJECT_API   \
+          FOAM_SRC FOAM_LIBBIN FOAM_APPBIN FOAM_USER_LIBBIN             \
+          FOAM_USER_APPBIN FOAM_ETC FOAM_RUN FOAM_TUTORIALS FOAM_API    \
+          WM_COMPILER WM_COMPILER_TYPE WM_ARCH WM_ARCH_OPTION           \
+          WM_OPTIONS WM_LABEL_SIZE WM_LABEL_OPTION WM_PRECISION_OPTION  \
+          WM_COMPILE_OPTION WM_MPLIB WM_DIR WM_PROJECT_INST_DIR WM_PROJECT_USER_DIR 2>/dev/null || true
+}
+
+if [ -n "${OF_BASHRC:-}" ]; then
+    rcCandidates=("$OF_BASHRC")
+else
+    rcCandidates=(
+        /opt/openfoam14/etc/bashrc
+        "${WM_PROJECT_DIR:-/nonexistent}/etc/bashrc"
+        "$HOME/OpenFOAM/OpenFOAM-14/etc/bashrc"
+    )
+fi
+
+sourced=""
+for rc in "${rcCandidates[@]}"
+do
+    if [ -f "$rc" ]; then
+        clearOpenFOAMEnv
+        # OpenFOAM's bashrc is not `set -u` clean (ZSH_NAME & friends)
+        set +u
+        # shellcheck disable=SC1090
+        . "$rc" >/dev/null
+        set -u
+        sourced="$rc"
+        break
+    fi
+done
+
+if [ -z "$sourced" ]; then
+    echo "ERROR: OpenFOAM environment not found." >&2
+    echo "       Set OF_BASHRC=<OpenFOAM-14>/etc/bashrc and re-run ./Allrun" >&2
+    exit 1
+fi
+
+case "${WM_PROJECT_VERSION:-}" in
+    14*) ;;
+    *)  echo "ERROR: sourced $sourced but WM_PROJECT_VERSION='${WM_PROJECT_VERSION:-}'." >&2
+        echo "       This package needs OpenFOAM.org 14 (e.g. /opt/openfoam14)." >&2
+        exit 1 ;;
+esac
+
+if [ -z "${USER:-}" ]; then
+    echo "NOTE: USER is empty in this shell -> OpenFOAM puts the user"
+    echo "      directories under ~/OpenFOAM/-${WM_PROJECT_VERSION} instead of"
+    echo "      ~/OpenFOAM/<user>-${WM_PROJECT_VERSION}. Set USER to change that."
+fi
+
+echo "OpenFOAM.org ${WM_PROJECT_VERSION} from $sourced"
+echo "  install libs -> $FOAM_USER_LIBBIN"
+echo "  install bin  -> $FOAM_USER_APPBIN"
+
+if [ "${1:-}" = --print-dirs ]; then
+    exit 0
+fi
+
+INSTALLED_FILES=(
+    "$FOAM_USER_LIBBIN/libradiationModels.so"
+    "$FOAM_USER_LIBBIN/libamrDynamicMesh.so"
+    "$FOAM_USER_LIBBIN/libamrIndicators.so"
+    "$FOAM_USER_LIBBIN/libamrTopoChanger.so"
+    "$FOAM_USER_LIBBIN/libcoupledThermophysicalTransportModels.so"
+    "$FOAM_USER_APPBIN/viewFactorsGen"
+)
+
+if [ "${1:-}" = --list ]; then
+    for f in "${INSTALLED_FILES[@]}"
+    do
+        if [ -e "$f" ]; then ls -l --time-style=+%Y-%m-%d\ %H:%M "$f"
+        else echo "missing: $f"; fi
+    done
+    exit 0
+fi
+
+# --- install directories must be writable ------------------------------------
+mkdir -p "$FOAM_USER_LIBBIN" "$FOAM_USER_APPBIN"
+probe="$FOAM_USER_LIBBIN/.allrun_write_test.$$"
+if ! ( : > "$probe" ) 2>/dev/null; then
+    echo "ERROR: $FOAM_USER_LIBBIN is not writable from this shell." >&2
+    echo "       Run ./Allrun from your own terminal, or build into a scratch" >&2
+    echo "       directory:" >&2
+    echo "         FOAM_USER_LIBBIN=/path/lib FOAM_USER_APPBIN=/path/bin ./Allrun" >&2
+    exit 1
+fi
+rm -f "$probe"
+
+build()
+{
+    local dir="$1" target="$2"
+    printf '\n=== building %-42s (%s)\n' "${dir#"$SRC_DIR"/}" "$target"
+    if [ "$target" = exe ]
+    then
+        # a plain wmake builds the EXE named in Make/files; `wmake exe` would
+        # be read as "build in the directory called exe" and drop an a.out
+        ( cd "$dir" && wmake -j "$JOBS" )
+    else
+        ( cd "$dir" && wmake -j "$JOBS" "$target" )
+    fi
+}
+
+build "$SRC_DIR/radiationModels"                 libso
+build "$SRC_DIR/viewFactorsGen"                  exe
+build "$SRC_DIR/blastAMR/dynamicMesh"            libso
+build "$SRC_DIR/blastAMR/errorEstimators"        libso
+build "$SRC_DIR/blastAMR/amrTopoChanger"         libso
+build "$SRC_DIR/coupledTT"                       libso
+
+printf '\n=== installed\n'
+ls -l "${INSTALLED_FILES[@]}"
+
+cat <<EOF
+
+Done. The libraries are on OpenFOAM's standard search path, so a case just
+needs, after sourcing the same bashrc:
+
+    decomposePar -allRegions -force
+    mpirun -np N faceAgglomerate -region <fluidRegion> -parallel
+    mpirun -np N viewFactorsGen   -region <fluidRegion> -parallel
+    mpirun -np N foamMultiRun -parallel
+
+Check which copy of a patched library the solver will load:
+
+    foamVersion 2>/dev/null; ls -l $FOAM_USER_LIBBIN/libradiationModels.so
+
+Remove the installed files again:
+
+    ./Allclean --uninstall     # or: make uninstall
+EOF

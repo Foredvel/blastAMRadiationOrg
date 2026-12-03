@@ -1,0 +1,17 @@
+SOURCE += meshSizeObject/meshSizeObject.C
+
+SOURCE += errorEstimator/errorEstimator.C
+SOURCE += errorEstimator/errorEstimatorNew.C
+
+SOURCE += cellSize/cellSize.C
+SOURCE += fieldValue/fieldValue.C
+SOURCE += densityGradient/densityGradient.C
+SOURCE += delta/delta.C
+SOURCE += gradientRange/gradientRange.C
+SOURCE += progressVariable/progressVariable.C
+SOURCE += scaledDelta/scaledDelta.C
+SOURCE += Lohner/Lohner.C
+SOURCE += multicomponentError/multicomponent.C
+
+
+LIB = $(FOAM_USER_LIBBIN)/libamrIndicators

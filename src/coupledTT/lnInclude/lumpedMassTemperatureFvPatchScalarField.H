@@ -1,0 +1,1 @@
+../lumpedMassTemperature/lumpedMassTemperatureFvPatchScalarField.H

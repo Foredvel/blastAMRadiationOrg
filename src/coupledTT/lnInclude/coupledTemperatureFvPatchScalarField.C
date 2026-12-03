@@ -1,0 +1,1 @@
+../coupledTemperature/coupledTemperatureFvPatchScalarField.C

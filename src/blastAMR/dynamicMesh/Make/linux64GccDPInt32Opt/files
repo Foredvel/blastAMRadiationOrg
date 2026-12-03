@@ -1,0 +1,39 @@
+SOURCE += newCellCuts/newCellCuts.C
+SOURCE += newRefinementIterator/newRefinementIterator.C
+
+SOURCE += locationMapper/locationMapper.C
+
+SOURCE += fvMeshBalance/fvMeshBalance.C
+SOURCE += fvMeshRefiner/fvMeshRefiner.C
+SOURCE += fvMeshRefiner/fvMeshRefinerNew.C
+
+# Directional refinement
+SOURCE += fvMeshRefiner/fvMeshDirectionalRefiner/fvMeshDirectionalRefiner.C
+
+
+# Hex refinement
+SOURCE += fvMeshRefiner/fvMeshHexRefiner/fvMeshHexRefiner.C
+hexRef = fvMeshRefiner/fvMeshHexRefiner/hexRef
+
+SOURCE += $(hexRef)/hexRefRefinementHistory.C
+SOURCE += $(hexRef)/hexRefRefinementHistoryConstraint.C
+SOURCE += $(hexRef)/hexRefData.C
+
+SOURCE += $(hexRef)/hexRef.C
+SOURCE += $(hexRef)/hexRefNew.C
+SOURCE += $(hexRef)/hexRef3D/hexRef3D.C
+SOURCE += $(hexRef)/hexRef2D/hexRef2D.C
+SOURCE += $(hexRef)/hexRef2DAxi/hexRef2DAxi.C
+
+
+# Polyhedral refinement
+SOURCE += fvMeshRefiner/fvMeshPolyRefiner/fvMeshPolyRefiner.C
+
+SOURCE += fvMeshRefiner/fvMeshPolyRefiner/polyhedralRefinement/polyhedralRefinement.C
+SOURCE += fvMeshRefiner/fvMeshPolyRefiner/prismatic2DRefinement/prismatic2DRefinement.C
+SOURCE += fvMeshRefiner/fvMeshPolyRefiner/refinement/refinement.C
+SOURCE += fvMeshRefiner/fvMeshPolyRefiner/polyRefinementConstraint.C
+
+SOURCE += meshTools/dynMeshTools.C
+
+LIB = $(FOAM_USER_LIBBIN)/libamrDynamicMesh

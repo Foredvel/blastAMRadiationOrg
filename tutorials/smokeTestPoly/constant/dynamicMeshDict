@@ -1,0 +1,44 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  14
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      dynamicMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+topoChanger
+{
+    type            amr;
+    libs            ("libamrTopoChanger.so");
+
+    refiner         polyRefiner;
+    errorEstimator  delta;
+    deltaField      alpha.water;
+
+    refine          yes;
+    unrefine        yes;
+    refineInterval  1;
+    unrefineInterval 1;
+
+    maxRefinement   2;
+    nBufferLayers   3;
+    nRefinementBufferLayers 3;
+    nUnrefinementBufferLayers 6;
+
+    lowerRefineLevel 0.01;
+    upperRefineLevel 0.99;
+    unrefineLevel   0.01;
+    upperUnrefineLevel 0.99;
+
+    maxCells        500000;
+    dumpLevel       yes;
+}
+// ************************************************************************* //
